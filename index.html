@@ -28,18 +28,8 @@
       gap: 1.2rem;
     }
     .mobile-block svg { color: #bbb; }
-    .mobile-block h2 {
-      font-size: 1.4rem;
-      font-weight: normal;
-      color: #1a1a1a;
-    }
-    .mobile-block p {
-      font-size: 0.95rem;
-      color: #999;
-      font-family: sans-serif;
-      max-width: 260px;
-      line-height: 1.5;
-    }
+    .mobile-block h2 { font-size: 1.4rem; font-weight: normal; color: #1a1a1a; }
+    .mobile-block p { font-size: 0.95rem; color: #999; font-family: sans-serif; max-width: 260px; line-height: 1.5; }
 
     @media (max-width: 768px), (pointer: coarse) {
       .mobile-block { display: flex; }
@@ -73,7 +63,6 @@
       align-items: center;
       justify-content: center;
     }
-
     .meme-container img {
       max-width: 100%;
       max-height: 100%;
@@ -98,21 +87,9 @@
       background: #fff;
       color: #1a1a1a;
     }
-
-    .btn-yes {
-      border-color: #e8a0a0;
-      color: #c0464a;
-      transition: background 0.15s;
-    }
+    .btn-yes { border-color: #e8a0a0; color: #c0464a; transition: background 0.15s; }
     .btn-yes:hover { background: #fef0f0; }
-
-    .btn-no {
-      position: fixed;
-      z-index: 999;
-      color: #888;
-      pointer-events: auto;
-      transition: none;
-    }
+    .btn-no { position: fixed; z-index: 999; color: #888; pointer-events: auto; transition: none; }
 
     .success {
       display: none;
@@ -142,11 +119,13 @@
       pointer-events: none;
     }
 
-    .fire-wrap video {
+    #fire-canvas {
       width: 100%;
       height: 100%;
-      object-fit: cover;
-      mix-blend-mode: screen;
+    }
+
+    #fire-source {
+      display: none;
     }
   </style>
 </head>
@@ -176,21 +155,25 @@
 
   <div class="success" id="success" onclick="triggerFire()">
     <img class="rabbit-img" src="rabbit.png" alt="conejito feliz" />
-    <div class="fire-wrap">
-      <video id="fire-video" muted playsinline>
-        <source src="fire.mp4" type="video/mp4" />
-      </video>
+    <div class="fire-wrap" id="fire-wrap" style="display:none">
+      <canvas id="fire-canvas"></canvas>
     </div>
   </div>
 </div>
+
+<video id="fire-source" src="fire.mp4" muted playsinline crossorigin="anonymous"></video>
 
 <script>
   const btnNo = document.getElementById('btn-no');
   const memeContainer = document.getElementById('meme-container');
   const memeImg = document.getElementById('meme-img');
-  const fireVideo = document.getElementById('fire-video');
+  const fireSource = document.getElementById('fire-source');
+  const fireCanvas = document.getElementById('fire-canvas');
+  const fireWrap = document.getElementById('fire-wrap');
+  const ctx = fireCanvas.getContext('2d');
   let attempts = 0;
   let placed = false;
+  let animFrame = null;
 
   const memes = ['cry1.png','cry2.png','cry3.png','cry4.png','cry5.png','cry6.png','cry7.png','cry8.png','cry9.png'];
   let lastMemeIdx = -1;
@@ -224,26 +207,48 @@
 
   btnNo.addEventListener('mouseover', escape);
 
-  function handleYes() {
-    document.getElementById('form-content').style.display = 'none';
-    btnNo.style.display = 'none';
-    const s = document.getElementById('success');
-    s.style.display = 'flex';
-    triggerFire();
+  // Green screen removal via canvas
+  function drawFrame() {
+    if (fireSource.paused || fireSource.ended) {
+      cancelAnimationFrame(animFrame);
+      fireWrap.style.display = 'none';
+      return;
+    }
+    fireCanvas.width = fireSource.videoWidth || 480;
+    fireCanvas.height = fireSource.videoHeight || 854;
+    ctx.drawImage(fireSource, 0, 0, fireCanvas.width, fireCanvas.height);
+
+    const imageData = ctx.getImageData(0, 0, fireCanvas.width, fireCanvas.height);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i+1];
+      const b = data[i+2];
+      // remove green screen: g dominant, not too warm
+      if (g > 100 && g > r * 1.4 && g > b * 1.4) {
+        data[i+3] = 0; // transparent
+      }
+    }
+    ctx.putImageData(imageData, 0, 0);
+    animFrame = requestAnimationFrame(drawFrame);
   }
 
   function triggerFire() {
-    fireVideo.style.display = 'block';
-    fireVideo.currentTime = 0;
-    fireVideo.play();
-    fireVideo.onended = function() {
-      fireVideo.style.display = 'none';
-    };
+    cancelAnimationFrame(animFrame);
+    fireWrap.style.display = 'block';
+    fireSource.currentTime = 0;
+    fireSource.play();
+    animFrame = requestAnimationFrame(drawFrame);
   }
 
-  window.addEventListener('resize', function() {
-    if (placed) randomPos();
-  });
+  function handleYes() {
+    document.getElementById('form-content').style.display = 'none';
+    btnNo.style.display = 'none';
+    document.getElementById('success').style.display = 'flex';
+    triggerFire();
+  }
+
+  window.addEventListener('resize', function() { if (placed) randomPos(); });
 
   setTimeout(function() {
     placed = true;
